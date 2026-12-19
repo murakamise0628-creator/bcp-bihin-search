@@ -817,8 +817,8 @@ function quantityEstimateSection(slug = '') {
       <label>${slug === 'hoikuen-bousai' ? '成人の来訪者数（園児を除く）' : '来客・利用者数'}<input class="calc-input" id="visitorCount" type="number" min="0" value="0"></label>
     </div>
     <div class="estimate-grid" aria-live="polite">
-      <div><span>水</span><strong id="waterEstimate">${initialWater}L</strong><small>1人1日3Lの目安</small>${slug === 'office-stockpile-quantity' ? '<a class="estimate-action" data-procurement-kind="water" href="#procurement-water" aria-label="保存水の購入個数と予算を確認">購入個数を確認</a>' : ''}</div>
-      <div><span>食料</span><strong id="foodEstimate">${initialFood}食</strong><small>1人1日3食の目安</small>${slug === 'office-stockpile-quantity' ? '<a class="estimate-action" data-procurement-kind="food" href="#procurement-food" aria-label="非常食の購入個数と予算を確認">購入個数を確認</a>' : ''}</div>
+      <div><span>水</span><strong id="waterEstimate">${initialWater}L</strong><small>1人1日3Lの目安</small>${slug === 'office-stockpile-quantity' ? '<a class="order-jump" hidden data-order-jump="water" href="#example-water"></a><a class="estimate-action" data-procurement-kind="water" href="#procurement-water" aria-label="保存水の在庫を入力">在庫を入力</a>' : ''}</div>
+      <div><span>食料</span><strong id="foodEstimate">${initialFood}食</strong><small>1人1日3食の目安</small>${slug === 'office-stockpile-quantity' ? '<a class="order-jump" hidden data-order-jump="food" href="#example-food"></a><a class="estimate-action" data-procurement-kind="food" href="#procurement-food" aria-label="非常食の在庫を入力">在庫を入力</a>' : ''}</div>
       <div><span>簡易トイレ</span><strong id="toiletEstimate">${initialToilet}回分</strong><small>1人1日5回の目安</small>${slug === 'office-stockpile-quantity' ? '<a class="estimate-action" data-procurement-kind="toilet" href="#procurement-toilet" aria-label="簡易トイレの購入個数と予算を確認">購入個数を確認</a>' : ''}</div>
       <div><span>保温シート・毛布</span><strong id="blanketEstimate">10枚</strong><small>1人1枚の目安</small>${slug === 'office-stockpile-quantity' ? '<a class="estimate-action" data-procurement-kind="blankets" href="#procurement-blankets" aria-label="毛布・保温シートの購入個数と予算を確認">購入個数を確認</a>' : ''}</div>
     </div>
@@ -1415,7 +1415,7 @@ ${socialImage}
     }${options.waterProducts ? '\n    [data-water-products] .product{display:flow-root}[data-water-products] .product-img{float:right;width:100px;height:100px;margin:0 0 12px 16px}[data-water-products] h3{overflow-wrap:anywhere}[data-water-products] .product .button{min-height:48px;max-width:100%;white-space:normal}' : ''}
   </style>
 </head>
-<body><main><header class="site-head"><a class="brand" href="${siteUrl}/">事業所防災ナビ</a><nav class="nav"><a href="${siteUrl}/#disasters">災害別</a><a href="${siteUrl}/#categories">カテゴリ</a><a href="${siteUrl}/#quantity">人数別目安</a><a href="${siteUrl}/#popular">よく使う比較</a></nav></header>${affiliateDisclosure}${breadcrumb}${body}${sharing}${siteFooter()}${clientScript(hasAmazonLinks,body.includes('class="stock-offers"'))}</main></body>
+<body><main><header class="site-head"><a class="brand" href="${siteUrl}/">事業所防災ナビ</a><nav class="nav"><a href="${siteUrl}/#disasters">災害別</a><a href="${siteUrl}/#categories">カテゴリ</a><a href="${siteUrl}/#quantity">人数別目安</a><a href="${siteUrl}/#popular">よく使う比較</a></nav></header>${affiliateDisclosure}${breadcrumb}${body}${sharing}${siteFooter()}${clientScript(hasAmazonLinks,body.includes('class="stock-offers"'),body.includes('data-procurement-entry'))}</main></body>
 </html>`;
 }
 
@@ -1497,7 +1497,7 @@ function sourceSection(slug = '') {
   </section>`;
 }
 
-function clientScript(hasAmazonLinks = false, hasStockOffers = false) {
+function clientScript(hasAmazonLinks = false, hasStockOffers = false, hasOrderEstimate = false) {
   return `<script>
     (function(){
       function trackEvent(name, params){
@@ -1757,7 +1757,13 @@ function clientScript(hasAmazonLinks = false, hasStockOffers = false) {
           if(!valid || estimate.cost===null) total=NaN;
           else total+=estimate.cost;
           link.hidden=estimate.missing===0 || (caption ? !valid || estimate.cost===null : !litres.validity.valid);
-          out.textContent=!valid || estimate.cost===null ? (litres && !litres.value && !litres.validity.badInput ? '' : '入力値を確認してください') :
+          ${hasOrderEstimate ? `var shortcut=document.querySelector('[data-order-jump="'+row.dataset.offerKind+'"]');
+          if(shortcut){
+            row.id='example-'+row.dataset.offerKind;
+            shortcut.hidden=link.hidden;
+            shortcut.textContent=link.hidden ? '' : estimate.packages+row.dataset.packLabel+'\\n'+yen(estimate.cost)+'\\n送料別・詳細へ';
+          }
+          ` : ''}out.textContent=!valid || estimate.cost===null ? (litres && !litres.value && !litres.validity.badInput ? '' : '入力値を確認してください') :
             estimate.missing===0 ? '追加購入なし' : '購入目安 '+estimate.packages+(row.dataset.packLabel || '点')+' ／ 約'+yen(estimate.cost)+
             (caption && row.dataset.offerKind==='food' ? '（計'+estimate.packages*row.dataset.size+'食、余り'+(estimate.packages*row.dataset.size-estimate.missing)+'食）' : '');
         });
@@ -3640,6 +3646,9 @@ ${quantityEstimateSection('office-stockpile-quantity')}
 ${purchaseExamples([...quantityCandidates.water,...quantityCandidates.food].map(c=>c.product),'office-stockpile-quantity')}
 <style>
   #quantity .estimate-action{display:flex;align-items:center;min-height:44px;font-size:16px}
+  #quantity .order-jump:not([hidden]){display:block;white-space:pre-line;min-height:48px;font-size:16px;font-weight:700;line-height:1.5;padding:6px 0;color:#005c59;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+  #quantity .order-jump[hidden]{display:none}
+  #order-plan article{scroll-margin-top:96px}
   html{scroll-behavior:auto}
   #procurement .procurement-choice{margin:0 0 20px}
   #procurement .procurement-choice label{display:block;font-size:16px;font-weight:700}
