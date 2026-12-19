@@ -477,6 +477,8 @@ try {
         heading: document.querySelector('#quick-picks-title')?.textContent || '',
         eyebrow: document.querySelector('.quick-picks .eyebrow')?.textContent || '',
         classes: visible.map((node) => node.querySelector('.pill')?.textContent || ''),
+        distributionGuide: document.querySelector('.quick-picks [data-distribution-guide] a')?.href || '',
+        hasDistributionCard: quick.some(node=>node.querySelector('.pill')?.textContent==='従業員ごとの配布セット'),
         images: visible.filter((node) => node.querySelector('img')).length,
         visible: visible.length,
         total: quick.length
@@ -488,7 +490,16 @@ try {
     assert.equal(result.visible, 3, `${width}px office page must show three quick picks`);
     assert.ok(result.total >= 3, `${width}px office page has fewer than three candidates`);
     assert.equal(result.images, 3, `${width}px office quick pick is missing an image`);
-    for (const label of ['従業員ごとの配布セット', '水・食料の共有備蓄', '不足品の補充']) {
+    const eligibleSet = productData.pages.find(p=>p.slug==='office-bichiku').products.some(p=>
+      p.productType==='disaster-set' && [1,2].includes(Number(p.decisionFacts?.peopleCapacity)) &&
+      p.reviewCount>=5 && ['preferred','supplementary'].includes(productTools.candidateTier(p,{slug:'office-bichiku'})));
+    if (eligibleSet || result.hasDistributionCard) {
+      assert.ok(result.classes.includes('従業員ごとの配布セット'));
+      assert.equal(result.distributionGuide, '');
+    } else {
+      assert.equal(result.distributionGuide, 'https://jigyousho-bousai.com/pages/office-stockpile-quantity.html#procurement');
+    }
+    for (const label of ['水・食料の共有備蓄', '不足品の補充']) {
       assert.ok(result.classes.includes(label), `${width}px office buying path missing: ${label}`);
     }
     officeResults.push(result);
