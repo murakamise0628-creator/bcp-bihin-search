@@ -308,6 +308,11 @@ assert.match(nursery, /id="nursery-children"/);
 for (const slug of ['office-bichiku','office-stockpile-quantity','water-food-stock','emergency-food-office']) {
   const page=fs.readFileSync(path.join(root,'dist/pages',slug+'.html'),'utf8');
   assert.match(page,/id="order-plan"/);
+  if (slug==='office-stockpile-quantity') {
+    const waterCount=(page.match(/<article data-offer-kind="water"/g)||[]).length;
+    assert.equal((page.match(/name="budget-water"/g)||[]).length, waterCount===2 ? 2 : 0);
+    if(waterCount===2) assert.equal((page.match(/name="budget-water"[^>]* checked/g)||[]).length,1);
+  }
   if (!page.includes('class="stock-offers"')) continue;
   for (const n of [10,30,50,100]) assert.ok(page.includes('data-order-staff="'+n+'"'));
   assert.equal(page.includes('<strong data-order-sum'),slug.startsWith('office-'));
