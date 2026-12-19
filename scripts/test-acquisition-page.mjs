@@ -302,6 +302,23 @@ assert.match(nursery, /href="#comparison">非常食の候補を比較する<\/a>
 assert.match(home, /保育園の非常食/);
 assert.doesNotMatch(home, />保育園・介護施設(?:の備蓄)?</, 'nursery entry must not promise care-facility comparisons');
 assert.match(nursery, /id="nursery-children"/);
+for (const html of [nursery,waterFoodEntry]) {
+  const preview = html.match(/<section class="stock-offers"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(preview && html.indexOf(preview)<html.indexOf('id="comparison"'));
+  assert.match(html,/stock_offer_view/);
+  assert.match(html,/stock_table_view/);
+  const inputPage=html===nursery ? JSON.parse(fs.readFileSync(path.join(root,'data/products.json'),'utf8')).pages.find(p=>p.slug==='hoikuen-bousai') : waterFoodData;
+  if(inputPage.products.some(p=>p.productType==='water' && p.image && !p.relatedCandidate && !p.priceIsFromVariant && comparisonTools.comparisonUnit(p).quantity)) assert.match(preview,/data-offer-kind="water"/);
+  for(const row of preview.matchAll(/<article data-offer-kind="(water|food)" data-size="([\d.]+)">([\s\S]*?)<\/article>/g)){
+    const [,kind,size,card]=row;
+    const id=card.match(/data-product-id="([^"]+)"/)[1];
+    const product=inputPage.products.find(p=>p.itemCode===id);
+    assert.equal(product.productType,kind);
+    assert.equal(Number(size),comparisonTools.comparisonUnit(product).quantity);
+    assert.ok(card.includes('data-product-price="'+product.price+'"'));
+    assert.equal(card.includes('data-offer-total'),html!==nursery||kind==='water');
+  }
+}
 assert.match(nursery, /id="nursery-servings"/);
 assert.match(nursery, /id="nursery-meal-total"/);
 assert.match(nursery, /id="nursery-meal-comparison" href="#comparison"/);
