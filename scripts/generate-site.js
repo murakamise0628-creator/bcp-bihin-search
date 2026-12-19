@@ -1737,6 +1737,9 @@ function clientScript(hasAmazonLinks = false, hasStockOffers = false, hasOrderEs
       document.querySelectorAll('[data-procurement] [data-stock]').forEach(function(input){
         input.addEventListener('input',function(){refreshOffers(stockPlanValues());});
       });
+      offers.querySelectorAll('.water-choice input').forEach(function(choice){
+        choice.addEventListener('change',function(){refreshOffers(stockPlanValues());});
+      });
       function refreshOffers(plan){
         var caption=offers.querySelector('[data-offer-plan]');
         var sum=offers.querySelector('[data-order-sum]'), total=0;
@@ -1754,12 +1757,16 @@ function clientScript(hasAmazonLinks = false, hasStockOffers = false, hasOrderEs
           var valid=caption ? ready && Number.isSafeInteger(amount) : litres.validity.valid && Number.isFinite(amount);
           var stock=sum && document.querySelector('[data-procurement="'+row.dataset.offerKind+'"] [data-stock]');
           var estimate=procurementEstimate(amount,stock ? stock.value : 0,row.dataset.size,link.dataset.productPrice,row.dataset.offerKind==='food');
-          if(!valid || estimate.cost===null) total=NaN;
-          else total+=estimate.cost;
+          var choice=row.querySelector('.water-choice input');
+          var included=!choice || choice.checked;
+          if(included && (!valid || estimate.cost===null)) total=NaN;
+          else if(included) total+=estimate.cost;
           link.hidden=estimate.missing===0 || (caption ? !valid || estimate.cost===null : !litres.validity.valid);
           ${hasOrderEstimate ? `var shortcut=document.querySelector('[data-order-jump="'+row.dataset.offerKind+'"]');
-          if(shortcut){
-            row.id='example-'+row.dataset.offerKind;
+          if(shortcut) row.id='example-'+row.dataset.offerKind+(choice && choice.value==='1' ? '-1' : '');
+          if(shortcut && included){
+            shortcut.setAttribute('href','#'+row.id);
+            shortcut.setAttribute('aria-label',row.querySelector('h3').textContent+'の購入例 '+estimate.packages+row.dataset.packLabel+' '+yen(estimate.cost)+' 送料別');
             shortcut.hidden=link.hidden;
             shortcut.textContent=link.hidden ? '' : estimate.packages+row.dataset.packLabel+'\\n'+yen(estimate.cost)+'\\n送料別・詳細へ';
           }
@@ -1777,14 +1784,19 @@ function clientScript(hasAmazonLinks = false, hasStockOffers = false, hasOrderEs
         });
       });
       if('IntersectionObserver' in window){
+        var offerSeen=false;
         var seen=new IntersectionObserver(function(entries){
           entries.forEach(function(entry){
             if(entry.intersectionRatio<0.5 || document.visibilityState!=='visible') return;
             seen.unobserve(entry.target);
+            if(entry.target.closest('.stock-offers')){
+              if(offerSeen) return;
+              offerSeen=true;
+            }
             trackEvent(entry.target.closest('.stock-offers') ? 'stock_offer_view' : 'stock_table_view',{});
           });
         },{threshold:0.5});
-        seen.observe(offers.querySelector('article'));
+        offers.querySelectorAll('article').forEach(function(row){seen.observe(row);});
         var heading=document.querySelector('#comparison h2');if(heading) seen.observe(heading);
       }\n      ` : ''}function updateEstimate(){
         var plan=stockPlanValues();
@@ -2667,11 +2679,12 @@ function purchaseExamples(products, slug) {
   const deduct = slug === 'office-stockpile-quantity';
   const combined = deduct || slug === 'office-bichiku';
   const fixed = products.filter(p => p.image && !p.relatedCandidate && !isSupplementalCandy(p) && !p.priceIsFromVariant);
-  const water = foodOnly ? [] : procurementCandidates(fixed, 'water', nursery || combined ? 1 : 2);
+  const water = foodOnly ? [] : procurementCandidates(fixed, 'water', nursery || (combined && !deduct) ? 1 : 2);
   const food = procurementCandidates(fixed, 'food', foodOnly ? 3 : 1);
   if (!nursery && ((!water.length && !food.length) || (combined && (!water.length || !food.length)))) {
     return '<p id="order-plan">販売単位を確認できる商品が揃っていないため、<a href="#quantity">必要量を計算</a>し、販売店の入数と価格をご確認ください。</p>';
   }
+  const compareWater = deduct && water.length === 2;
   const items = nursery ? [...food, ...water] : [...water, ...food];
   if (!items.length) return '';
   const rows = items.map(({product:p, quantity, unit}, i) => {
@@ -2685,6 +2698,7 @@ function purchaseExamples(products, slug) {
     return `<article data-offer-kind="${p.productType}" data-size="${quantity}"${nursery ? '' : ` data-pack-label="${pack}"`}>
       <img src="${esc(p.image)}" width="88" height="88" alt="">
       <div><h3>${esc(name.replace('アルファ米・ご飯','アルファ米'))}${drink ? '' : nursery ? ' ／ 非常食' : ' '+quantity+'食セット'}</h3>
+      ${compareWater && drink ? `<p>保存期間：${esc(storageYears(p))}</p><label class="water-choice"><input type="radio" name="budget-water" value="${i}" aria-label="${esc(name)}を予算に反映"${i===0?' checked':''}>予算に反映</label>` : ''}
       <p>${quantity}${unit}入り ／ ${nursery || pack==='点' ? '' : '1'+pack+' '}${esc(displayPrice(p))}（1${unit}約${yen(Math.ceil(p.price/quantity))}）</p>
       ${nursery && !drink ? '<p>販売上の食数です。園児への配布数とは異なります。</p>' : '<strong data-offer-total aria-live="polite"></strong>'}
       </div><a class="button orange" href="${esc(p.url)}" target="_blank" rel="nofollow sponsored noopener" ${productTrackingAttrs(p, nursery ? '保育園の備蓄' : '会社の備蓄',i+1)}>楽天で${check}を確認</a>
@@ -2719,6 +2733,7 @@ function purchaseExamples(products, slug) {
     <p><strong data-offer-plan></strong></p>
     ${combined ? '<strong data-order-sum aria-live="polite"></strong>' : foodOnly ? '<p>1食あたりの価格に加え、セット単位で買ったときの総額を比べてください。</p>' : '<p>保存水は各商品だけで必要量を揃えた場合の金額です。</p>'}
     ${deduct ? '<a href="#procurement">使える在庫を入力する</a><p>下の個別見積もりとは別の購入例です。水と食料の在庫だけを反映します。</p>' : ''}`}
+    ${compareWater ? '<p>個別に配るなら小容量、共用なら大容量が候補です。合計には選択した保存水だけを含みます。</p>' : ''}
     ${rows.map((row,i)=>nursery && items[i].unit==='L' ? '<label>園で決めた飲用・調理用の不足量 <input id="nursery-litres" class="calc-input" type="number" min="0" max="100000" step="0.1" placeholder="例：60"> L</label>'+row : row).join('')}
     <p>掲載価格で試算（送料別）。到着時の残り保存期間・購入上限・納期は販売ページでご確認ください。</p>
     ${nursery ? `<p><a href="${siteUrl}/pages/water-food-stock.html">職員用の保存水をボトルサイズと1L単価で比較する</a></p>` : `
@@ -3649,6 +3664,10 @@ ${purchaseExamples([...quantityCandidates.water,...quantityCandidates.food].map(
   #quantity .order-jump:not([hidden]){display:block;white-space:pre-line;min-height:48px;font-size:16px;font-weight:700;line-height:1.5;padding:6px 0;color:#005c59;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
   #quantity .order-jump[hidden]{display:none}
   #order-plan article{scroll-margin-top:96px}
+  #order-plan .water-choice{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+  #order-plan .water-choice input{width:20px;height:20px;min-height:20px;accent-color:#005c59}
+  #order-plan article:has(.water-choice input:checked){background:#edf7f5;box-shadow:inset 3px 0 #005c59}
+  #order-plan article:has(.water-choice){padding-inline:8px}
   html{scroll-behavior:auto}
   #procurement .procurement-choice{margin:0 0 20px}
   #procurement .procurement-choice label{display:block;font-size:16px;font-weight:700}
