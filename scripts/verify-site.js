@@ -463,11 +463,11 @@ if (!generatedClientScript.includes("sessionStorage.setItem(paidKitQualifiedKey,
 }
 
 const expectedSearchTitles = {
-  'pages/office-bichiku.html': '会社の防災備蓄セット比較｜人数・3日分で選ぶ',
+  'pages/office-bichiku.html': '法人向け防災備蓄のまとめ買い｜人数別の水と食料の発注予算',
   'pages/toilet-office.html': '会社の簡易トイレは何回分？10・30・50人の必要数と商品比較',
   'pages/blackout-power.html': '会社の停電対策用品比較｜ポータブル電源・ライト',
-  'pages/water-food-stock.html': '会社の備蓄水は1人何L？保存水・非常食の必要数と費用比較',
-  'pages/emergency-food-office.html': '会社向け非常食セット比較｜3日分の食数・保存年数で選ぶ',
+  'pages/water-food-stock.html': '会社の備蓄水は何ケース？保存水のケース単価と必要量',
+  'pages/emergency-food-office.html': '法人向け非常食セット比較｜人数別の必要食数と発注費用',
   'pages/portable-power-kaigo.html': '介護施設向けポータブル電源比較｜容量・出力で選ぶ',
   'pages/restaurant-dansui.html': '給水タンク10L・20Lと断水対策用品比較｜飲食店の備え'
 };

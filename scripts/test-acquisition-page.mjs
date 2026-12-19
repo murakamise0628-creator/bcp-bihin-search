@@ -302,6 +302,14 @@ assert.match(nursery, /href="#comparison">非常食の候補を比較する<\/a>
 assert.match(home, /保育園の非常食/);
 assert.doesNotMatch(home, />保育園・介護施設(?:の備蓄)?</, 'nursery entry must not promise care-facility comparisons');
 assert.match(nursery, /id="nursery-children"/);
+for (const slug of ['office-bichiku','office-stockpile-quantity','water-food-stock','emergency-food-office']) {
+  const page=fs.readFileSync(path.join(root,'dist/pages',slug+'.html'),'utf8');
+  assert.match(page,/id="order-plan"/);
+  if (!page.includes('class="stock-offers"')) continue;
+  for (const n of [10,30,50,100]) assert.ok(page.includes('data-order-staff="'+n+'"'));
+  assert.equal(page.includes('<strong data-order-sum'),slug.startsWith('office-'));
+  if(slug==='emergency-food-office') assert.doesNotMatch(page,/<article data-offer-kind="water"/);
+}
 for (const html of [nursery,waterFoodEntry]) {
   const preview = html.match(/<section class="stock-offers"[\s\S]*?<\/section>/)?.[0];
   assert.ok(preview && html.indexOf(preview)<html.indexOf('id="comparison"'));
@@ -309,7 +317,7 @@ for (const html of [nursery,waterFoodEntry]) {
   assert.match(html,/stock_table_view/);
   const inputPage=html===nursery ? JSON.parse(fs.readFileSync(path.join(root,'data/products.json'),'utf8')).pages.find(p=>p.slug==='hoikuen-bousai') : waterFoodData;
   if(inputPage.products.some(p=>p.productType==='water' && p.image && !p.relatedCandidate && !p.priceIsFromVariant && comparisonTools.comparisonUnit(p).quantity)) assert.match(preview,/data-offer-kind="water"/);
-  for(const row of preview.matchAll(/<article data-offer-kind="(water|food)" data-size="([\d.]+)">([\s\S]*?)<\/article>/g)){
+  for(const row of preview.matchAll(/<article data-offer-kind="(water|food)" data-size="([\d.]+)"(?: data-pack-label="(?:セット|ケース|点)")?>([\s\S]*?)<\/article>/g)){
     const [,kind,size,card]=row;
     const id=card.match(/data-product-id="([^"]+)"/)[1];
     const product=inputPage.products.find(p=>p.itemCode===id);

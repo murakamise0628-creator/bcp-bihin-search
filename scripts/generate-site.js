@@ -1727,18 +1727,41 @@ function clientScript(hasAmazonLinks = false, hasStockOffers = false) {
       ${hasStockOffers ? `
       var offers=document.querySelector('.stock-offers');
       var litres=document.getElementById('nursery-litres');
+      offers.querySelectorAll('[data-order-staff]').forEach(function(button){
+        button.addEventListener('click',function(){
+          var staff=document.getElementById('staffCount');
+          staff.value=button.dataset.orderStaff;
+          staff.dispatchEvent(new Event('input',{bubbles:true}));
+        });
+      });
+      document.querySelectorAll('[data-procurement] [data-stock]').forEach(function(input){
+        input.addEventListener('input',function(){refreshOffers(stockPlanValues());});
+      });
       function refreshOffers(plan){
         var caption=offers.querySelector('[data-offer-plan]');
-        if(caption) caption.textContent=plan.people+'人・'+plan.days+'日分の購入例（水'+plan.water+'L・食料'+plan.food+'食）';
+        var sum=offers.querySelector('[data-order-sum]'), total=0;
+        var ready=['staffCount','visitorCount','daysCount'].every(function(id){
+          var field=document.getElementById(id);
+          return field && field.validity.valid && Number.isSafeInteger(field.valueAsNumber);
+        });
+        offers.querySelectorAll('[data-order-staff]').forEach(function(button){
+          button.setAttribute('aria-pressed',String(ready && Number(button.dataset.orderStaff)===plan.staff));
+        });
+        if(caption) caption.textContent=ready ? '職員'+plan.staff+'人＋来客'+plan.visitors+'人・'+plan.days+'日分の目安（'+(currentPageSlug()==='emergency-food-office'?'':'水'+plan.water+'L・')+'食料'+plan.food+'食）' : '人数と日数をご確認ください';
         offers.querySelectorAll('[data-offer-total]').forEach(function(out){
           var row=out.closest('article'),link=row.querySelector('a');
           var amount=caption ? plan[row.dataset.offerKind] : litres.valueAsNumber;
-          var valid=caption ? Number.isSafeInteger(amount) : litres.validity.valid && Number.isFinite(amount);
-          var estimate=procurementEstimate(amount,0,row.dataset.size,link.dataset.productPrice,row.dataset.offerKind==='food');
-          link.hidden=amount===0 || (caption ? !valid || estimate.cost===null : !litres.validity.valid);
+          var valid=caption ? ready && Number.isSafeInteger(amount) : litres.validity.valid && Number.isFinite(amount);
+          var stock=sum && document.querySelector('[data-procurement="'+row.dataset.offerKind+'"] [data-stock]');
+          var estimate=procurementEstimate(amount,stock ? stock.value : 0,row.dataset.size,link.dataset.productPrice,row.dataset.offerKind==='food');
+          if(!valid || estimate.cost===null) total=NaN;
+          else total+=estimate.cost;
+          link.hidden=estimate.missing===0 || (caption ? !valid || estimate.cost===null : !litres.validity.valid);
           out.textContent=!valid || estimate.cost===null ? (litres && !litres.value && !litres.validity.badInput ? '' : '入力値を確認してください') :
-            !amount ? '追加購入なし' : '購入目安 '+estimate.packages+'点 ／ 約'+yen(estimate.cost);
+            estimate.missing===0 ? '追加購入なし' : '購入目安 '+estimate.packages+(row.dataset.packLabel || '点')+' ／ 約'+yen(estimate.cost)+
+            (caption && row.dataset.offerKind==='food' ? '（計'+estimate.packages*row.dataset.size+'食、余り'+(estimate.packages*row.dataset.size-estimate.missing)+'食）' : '');
         });
+        if(sum) sum.textContent=Number.isSafeInteger(total) ? '水と食料の概算合計 '+yen(total)+'（送料別）' : '人数・日数・在庫を確認してください';
       }
       if(litres) litres.addEventListener('input',function(){refreshOffers(stockPlanValues());});
       document.querySelectorAll('#nursery-children,#nursery-servings,#nursery-litres').forEach(function(input){
@@ -2632,10 +2655,17 @@ function relatedLinks(slugs) {
   return `<section class="section"><div class="section-title"><h2>関連ページ</h2><p class="notice">災害別・施設別に続けて確認</p></div><div class="link-list">${links}</div></section>`;
 }
 
-function purchaseExamples(products, nursery) {
+function purchaseExamples(products, slug) {
+  const nursery = slug === 'hoikuen-bousai';
+  const foodOnly = slug === 'emergency-food-office';
+  const deduct = slug === 'office-stockpile-quantity';
+  const combined = deduct || slug === 'office-bichiku';
   const fixed = products.filter(p => p.image && !p.relatedCandidate && !isSupplementalCandy(p) && !p.priceIsFromVariant);
-  const water = procurementCandidates(fixed, 'water', nursery ? 1 : 2);
-  const food = procurementCandidates(fixed, 'food', 1);
+  const water = foodOnly ? [] : procurementCandidates(fixed, 'water', nursery || combined ? 1 : 2);
+  const food = procurementCandidates(fixed, 'food', foodOnly ? 3 : 1);
+  if (!nursery && ((!water.length && !food.length) || (combined && (!water.length || !food.length)))) {
+    return '<p id="order-plan">販売単位を確認できる商品が揃っていないため、<a href="#quantity">必要量を計算</a>し、販売店の入数と価格をご確認ください。</p>';
+  }
   const items = nursery ? [...food, ...water] : [...water, ...food];
   if (!items.length) return '';
   const rows = items.map(({product:p, quantity, unit}, i) => {
@@ -2644,10 +2674,12 @@ function purchaseExamples(products, nursery) {
     const count = drink && p.titleRaw.normalize('NFKC').match(/(\d+)\s*本/);
     const name = drink && bottle && count ? `保存水 ${bottle[1]}${bottle[2].toLowerCase()==='ml'?'ml':'L'} × ${count[1]}本` : nurseryFoodKind(p) || displayTitle(p,32);
     const check = drink ? '保存期限と送料' : nursery ? '対象年齢と原材料' : '献立と調理方法';
-    return `<article data-offer-kind="${p.productType}" data-size="${quantity}">
+    const singleCase = drink && /(?:^|[^\d.])1\s*ケース(?!\s*(?:あたり|当たり|[×x]))/.test(p.titleRaw.normalize('NFKC'));
+    const pack = !drink ? 'セット' : singleCase ? 'ケース' : '点';
+    return `<article data-offer-kind="${p.productType}" data-size="${quantity}"${nursery ? '' : ` data-pack-label="${pack}"`}>
       <img src="${esc(p.image)}" width="88" height="88" alt="">
-      <div><h3>${esc(name.replace('アルファ米・ご飯','アルファ米'))}${drink ? '' : ' ／ 非常食'}</h3>
-      <p>${quantity}${unit}入り ／ ${esc(displayPrice(p))}（1${unit}約${yen(Math.ceil(p.price/quantity))}）</p>
+      <div><h3>${esc(name.replace('アルファ米・ご飯','アルファ米'))}${drink ? '' : nursery ? ' ／ 非常食' : ' '+quantity+'食セット'}</h3>
+      <p>${quantity}${unit}入り ／ ${nursery || pack==='点' ? '' : '1'+pack+' '}${esc(displayPrice(p))}（1${unit}約${yen(Math.ceil(p.price/quantity))}）</p>
       ${nursery && !drink ? '<p>販売上の食数です。園児への配布数とは異なります。</p>' : '<strong data-offer-total aria-live="polite"></strong>'}
       </div><a class="button orange" href="${esc(p.url)}" target="_blank" rel="nofollow sponsored noopener" ${productTrackingAttrs(p, nursery ? '保育園の備蓄' : '会社の備蓄',i+1)}>楽天で${check}を確認</a>
     </article>`;
@@ -2662,15 +2694,40 @@ function purchaseExamples(products, nursery) {
     .stock-offers input{width:105px;min-height:44px;margin:6px 0}
     @media(max-width:760px){.stock-offers article{grid-template-columns:72px minmax(0,1fr)}.stock-offers img{width:72px;height:72px}.stock-offers .button{grid-column:1/-1}}
   </style>
-  <section class="stock-offers" aria-label="販売単位と費用">
-    ${nursery ? '<p><a href="#nursery-children">園児の食数を計算</a> ／ <a href="#nursery-stock-list">備蓄リスト</a></p>' : '<p><strong data-offer-plan></strong><a href="#quantity">人数・日数を変更する</a></p>'}
+  <section class="stock-offers" ${nursery ? '' : 'id="order-plan" '}aria-label="販売単位と費用">
+    ${nursery ? '<p><a href="#nursery-children">園児の食数を計算</a> ／ <a href="#nursery-stock-list">備蓄リスト</a></p>' : `
+    <style>
+      #order-plan{scroll-margin-top:100px}
+      #order-plan h2,#order-plan h3,#order-plan [data-order-sum]{text-wrap:balance}
+      .order-sizes{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0}
+      .order-sizes button{border:1px solid #567873;background:white;color:#164b48;font:inherit;font-weight:700;min-height:44px;padding:6px 12px;cursor:pointer;border-radius:5px}
+      .order-sizes button[aria-pressed=true]{color:white;background:#104e4b}
+      .order-sizes a{min-height:44px;display:inline-flex;align-items:center}
+      .stock-offers [data-order-sum]{font-size:20px;padding:10px 0}
+    </style>
+    <h2>${deduct ? '在庫を引いた保存水・非常食の発注予算' : combined ? '水と食料をまとめて発注する場合' : foodOnly ? '非常食の発注数と余りを比較' : '保存水のケース単価と購入総額'}</h2>
+    <div class="order-sizes" role="group" aria-label="職員数を変更">職員数
+      ${[10,30,50,100].map(n=>`<button type="button" data-order-staff="${n}" aria-pressed="false">${n}人</button>`).join('')}
+      <a href="#quantity">日数・来客数を変更</a>
+    </div>
+    <p><strong data-offer-plan></strong></p>
+    ${combined ? '<strong data-order-sum aria-live="polite"></strong>' : foodOnly ? '<p>1食あたりの価格に加え、セット単位で買ったときの総額を比べてください。</p>' : '<p>保存水は各商品だけで必要量を揃えた場合の金額です。</p>'}
+    ${deduct ? '<a href="#procurement">使える在庫を入力する</a><p>下の個別見積もりとは別の購入例です。水と食料の在庫だけを反映します。</p>' : ''}`}
     ${rows.map((row,i)=>nursery && items[i].unit==='L' ? '<label>園で決めた飲用・調理用の不足量 <input id="nursery-litres" class="calc-input" type="number" min="0" max="100000" step="0.1" placeholder="例：60"> L</label>'+row : row).join('')}
     <p>掲載価格で試算（送料別）。到着時の残り保存期間・購入上限・納期は販売ページでご確認ください。</p>
-    ${nursery ? `<p><a href="${siteUrl}/pages/water-food-stock.html">職員用の保存水をボトルサイズと1L単価で比較する</a></p>` : '<p><a href="#comparison">保存期間と単価を一覧で比べる</a></p>'}
+    ${nursery ? `<p><a href="${siteUrl}/pages/water-food-stock.html">職員用の保存水をボトルサイズと1L単価で比較する</a></p>` : `
+    <p>法人でのまとめ買いは、必要数の一括配送、分納時の送料、請求書・領収書の発行可否を販売店で確認してください。</p>
+    <p>${deduct ? '' : '<a href="#comparison">比較表を見る</a> ／ '}
+    ${(combined ? [['water-food-stock','保存水のケース単価'],['emergency-food-office','非常食のセット別予算']] : [['office-stockpile-quantity','水と食料の発注予算']]).map(([to,label])=>{
+      const path=`${siteUrl}/pages/${to}.html#order-plan`;
+      return `<a data-stock-plan="order" data-plan-path="${path}" href="${path}">${label}</a>`;
+    }).join(' ／ ')}</p>`}
   </section>`;
 }
 
 function pageDescription(page, note) {
+  if (page.slug === 'office-bichiku') return '法人の防災備蓄をまとめ買いする前に、10人・30人・50人・100人の保存水と非常食の発注数と予算を試算。分納や送料、納期の確認点も紹介します。';
+  if (page.slug === 'emergency-food-office') return '職員用の非常食を法人でまとめて購入する場合のセット数・総額・余る食数を比較。人数と備蓄日数から、必要食数と発注予算を試算できます。保存期間や調理に必要な水・加熱の有無も確認できます。';
   if (page.slug === 'water-food-stock') return '会社の備蓄水は1人あたり何L、何箱でいくら？人数と日数から保存水と非常食の必要量を試算。1Lあたりの価格と購入総額、配りやすい小容量と共用の大容量を比較できます。';
   if (page.slug === 'toilet-office') return '会社・事業所の簡易トイレを回数・袋の構成・価格で比較。10人150回、30人450回、50人750回を3日分の目安に、凝固剤と処理袋の同梱表記がある商品の購入点数・概算総額を確認できます。送料・防臭袋・納期は販売ページで確認してください。';
   if (page.slug === 'portable-power-kaigo') return '介護施設の停電に備えるポータブル電源を容量Wh・出力W・価格で比較。機器ごとの消費電力と台数から合計Wを出し、使用時間に応じた必要容量の目安を計算できます。医療機器への適合・起動時電力は別途確認してください。';
@@ -2682,11 +2739,11 @@ function pageDescription(page, note) {
 
 function pageSeoTitle(page) {
   const titles = {
-    'office-bichiku': '会社の防災備蓄セット比較｜人数・3日分で選ぶ',
+    'office-bichiku': '法人向け防災備蓄のまとめ買い｜人数別の水と食料の発注予算',
     'toilet-office': '会社の簡易トイレは何回分？10・30・50人の必要数と商品比較',
     'blackout-power': '会社の停電対策用品比較｜ポータブル電源・ライト',
-    'water-food-stock': '会社の備蓄水は1人何L？保存水・非常食の必要数と費用比較',
-    'emergency-food-office': '会社向け非常食セット比較｜3日分の食数・保存年数で選ぶ',
+    'water-food-stock': '会社の備蓄水は何ケース？保存水のケース単価と必要量',
+    'emergency-food-office': '法人向け非常食セット比較｜人数別の必要食数と発注費用',
     'hoikuen-bousai': '保育園の防災備蓄リストと非常食比較',
     'portable-power-kaigo': '介護施設向けポータブル電源比較｜容量・出力で選ぶ',
     'restaurant-dansui': '給水タンク10L・20Lと断水対策用品比較｜飲食店の備え'
@@ -3038,7 +3095,7 @@ function pageHtml(page) {
     related: ['office-bichiku']
   };
   const note = { ...baseNote, title: page.title, slug: page.slug };
-  const displayHeading = ['hoikuen-bousai','water-food-stock'].includes(page.slug) ? pageSeoTitle(page) : page.slug === 'restaurant-dansui' ? '飲食店の断水対策・給水タンク比較' : page.title;
+  const displayHeading = ['hoikuen-bousai','water-food-stock','office-bichiku','emergency-food-office'].includes(page.slug) ? pageSeoTitle(page) : page.slug === 'restaurant-dansui' ? '飲食店の断水対策・給水タンク比較' : page.title;
   const ownProducts = page.products || [];
   const candidates = effectiveProducts(page, note, 8);
   const products = page.slug === 'hoikuen-bousai' ? nurseryGroups(candidates).flatMap(group => group.products) : page.slug === 'restaurant-dansui' ? restaurantGroups(candidates).flatMap(group => group.products) : candidates;
@@ -3063,7 +3120,7 @@ function pageHtml(page) {
   const body = `<section class="hero">
     <p class="eyebrow">${esc(note.audience)}向け比較</p>
     <h1>${esc(displayHeading)}</h1>
-    <p class="lead">${esc(nurseryFirst ? '園児の非常食は、食事形態ごとに分け、原材料と調理に必要な水を確認します。職員分は別に数えます。' : page.slug==='water-food-stock' ? '成人1人1日あたり水3L・食料3食が計画の目安です。配布用は小分け、共用は大容量で、購入数と費用を比べます。' : introduction)}</p>${nurseryFirst || page.slug==='water-food-stock' ? purchaseExamples(products,nurseryFirst) : ''}
+    <p class="lead">${esc(nurseryFirst ? '園児の非常食は、食事形態ごとに分け、原材料と調理に必要な水を確認します。職員分は別に数えます。' : page.slug==='water-food-stock' ? '成人1人1日あたり水3L・食料3食が計画の目安です。配布用は小分け、共用は大容量で、購入数と費用を比べます。' : introduction)}</p>${['hoikuen-bousai','office-bichiku','emergency-food-office','water-food-stock'].includes(page.slug) ? purchaseExamples(products,page.slug) : ''}
     <div class="hero-meta">
       <span class="pill navy">対象施設: ${esc(note.audience)}</span>
       <span class="pill navy">想定災害: ${esc(note.disasters.join('・'))}</span>
@@ -3488,7 +3545,7 @@ ${structuredData(
 )}`;
 
 const quantityGuideCanonical = `${siteUrl}/pages/office-stockpile-quantity.html`;
-const quantityGuideTitle = '会社の防災備蓄量を計算｜人数別早見表・在庫差引・購入予算';
+const quantityGuideTitle = '会社の防災備蓄量を計算｜人数別早見表・在庫差引・発注予算';
 const quantityGuideDescription = '会社の防災備蓄は何人分・何日分必要？水・非常食・簡易トイレの必要量を計算し、在庫を差し引いた購入個数と概算予算を確認。10・30・50・100人の3日分・7日分の早見表、商品の内容量・価格の確認先も掲載しています。';
 const quantityGuideFaq = [
   ['会社の防災備蓄量はどう計算しますか？', '対象人数×待機日数×1人1日あたりの量で計算します。成人向けの計画では水3L、食料3食、簡易トイレ5回を目安にし、毛布・保温シートは日数に関係なく1人1枚を出発点にします。まず3日分を確認し、施設条件に応じて日数を調整してください。購入量は必要量から期限内で使える在庫を差し引いて決めます。園児や個別食は別に計画してください。'],
@@ -3580,8 +3637,10 @@ const quantityGuideBody = `<section class="hero">
 </section>
 <section class="section card"><p class="eyebrow">このページの結論</p><h2>まず3日分を出発点に、人数と保管場所の両方で確認します</h2><p>水は1人1日3L、食料は1人1日3食、簡易トイレは1人1日5回、毛布または保温シートは1人1枚を目安に計算しています。7日分は物流やライフラインの復旧に時間がかかる場合の比較用です。施設条件や自治体の方針に合わせて調整してください。</p></section>
 ${quantityEstimateSection('office-stockpile-quantity')}
+${purchaseExamples([...quantityCandidates.water,...quantityCandidates.food].map(c=>c.product),'office-stockpile-quantity')}
 <style>
   #quantity .estimate-action{display:flex;align-items:center;min-height:44px;font-size:16px}
+  html{scroll-behavior:auto}
   #procurement .procurement-choice{margin:0 0 20px}
   #procurement .procurement-choice label{display:block;font-size:16px;font-weight:700}
   #procurement select{display:block;width:100%;min-width:0;max-width:100%;min-height:48px;margin-top:8px;padding:10px;border:1px solid var(--rule-2);background:#fff;color:var(--ink);font:inherit;overflow:hidden;text-overflow:ellipsis}
