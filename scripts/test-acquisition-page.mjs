@@ -95,6 +95,9 @@ for (const kind of ['water','food','toilet']) {
 }
 assert.ok(quantityGuide.indexOf('id="procurement"') < quantityGuide.indexOf('id="quantity-table"'));
 const quantityResultSection = quantityGuide.match(/<section[^>]*id="quantity"[\s\S]*?<\/section>/)?.[0] || '';
+for(const kind of ['water','food']){
+  assert.ok(quantityResultSection.includes('hidden data-order-jump="'+kind+'" href="#example-'+kind+'"'));
+}
 assert.match(quantityResultSection, /data-procurement-entry[^>]*href="#procurement"/, 'calculation result must lead to the purchase-unit calculator on the same page');
 assert.ok(quantityResultSection.indexOf('data-procurement-entry') < quantityResultSection.indexOf('class="stock-plan-actions"'), 'local purchase calculation must precede links to other comparison pages');
 assert.match(quantityGuide,/内容量・掲載価格を計算に使う/);
