@@ -2403,7 +2403,10 @@ function quickPicks(products, note) {
   </article>`).join('');
   const eyebrow = note.slug === 'office-bichiku' ? '個人配布・共有・補充' : `先に見る${visibleCount}候補`;
   const heading = note.slug === 'office-bichiku' ? '買い方別に、最初の候補を確認' : note.slug === 'portable-power-kaigo' ? '容量・出力を照合して、価格を確認' : '比較条件が読み取りやすい商品';
-  return `<section class="section quick-picks" ${note.slug === 'portable-power-kaigo' ? 'id="power-candidates"' : ''} aria-labelledby="quick-picks-title"><div class="section-title"><div><p class="eyebrow">${eyebrow}</p><h2 id="quick-picks-title">${heading}</h2></div><p class="notice">価格・仕様は販売ページで最終確認</p></div>${note.slug === 'portable-power-kaigo' ? '<p id="powerMatchStatus" role="status">上の消費電力・使用時間と、商品の容量・出力を照合してください。数値の一致は機器への適合を保証しません。</p>' : ''}<div class="product-list">${cards}</div></section>`;
+  const distribution = note.slug === 'office-bichiku' && !seenTypes.has('従業員ごとの配布セット')
+    ? `<p data-distribution-guide>従業員ごとの配布セットを組む場合は、各自に渡す水・食料と共用の備蓄を分けて数えます。<a href="${siteUrl}/pages/office-stockpile-quantity.html#procurement">人数と在庫から買い足す個数・予算を計算する</a></p>`
+    : '';
+  return `<section class="section quick-picks" ${note.slug === 'portable-power-kaigo' ? 'id="power-candidates"' : ''} aria-labelledby="quick-picks-title"><div class="section-title"><div><p class="eyebrow">${eyebrow}</p><h2 id="quick-picks-title">${heading}</h2></div><p class="notice">価格・仕様は販売ページで最終確認</p></div>${note.slug === 'portable-power-kaigo' ? '<p id="powerMatchStatus" role="status">上の消費電力・使用時間と、商品の容量・出力を照合してください。数値の一致は機器への適合を保証しません。</p>' : ''}${distribution}<div class="product-list">${cards}</div></section>`;
 }
 
 function toiletPurchasePlans(products, note) {
