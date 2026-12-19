@@ -23,7 +23,7 @@ const chromeCandidates = process.platform === 'win32'
       '/usr/bin/chromium-browser'
     ].filter(Boolean);
 const chromePath = chromeCandidates.find((candidate) => fs.existsSync(candidate)) || chromeCandidates[0] || 'google-chrome';
-const port = 9337;
+let port;
 const profilePath = fs.mkdtempSync(path.join(os.tmpdir(), 'bcp-browser-check-'));
 const screenshotDir = path.join(projectRoot, 'artifacts', 'browser-check');
 fs.mkdirSync(screenshotDir, { recursive: true });
@@ -34,8 +34,13 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function endpoint(pathname, options) {
   let lastError;
-  for (let attempt = 0; attempt < 150; attempt += 1) {
+  for (let attempt = 0; attempt < 300; attempt += 1) {
     try {
+      if (!port) {
+        const firstLine = fs.readFileSync(path.join(profilePath, 'DevToolsActivePort'), 'utf8').split('\n')[0];
+        if (!Number.isInteger(Number(firstLine)) || Number(firstLine) < 1) throw new Error('Waiting for Chrome port');
+        port = Number(firstLine);
+      }
       const response = await fetch(`http://127.0.0.1:${port}${pathname}`, options);
       if (response.ok) return response.json();
       lastError = new Error(`CDP endpoint returned ${response.status}`);
@@ -197,10 +202,15 @@ try {
     '--no-first-run',
     '--no-default-browser-check',
     '--no-sandbox',
-    `--remote-debugging-port=${port}`,
+    '--remote-debugging-port=0',
+    '--disable-background-networking',
+    '--disable-extensions',
     `--user-data-dir=${profilePath}`,
     'about:blank'
-  ], { stdio: 'ignore', windowsHide: true });
+  ], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+  chrome.stderr.on('data', chunk => {
+    if (!port && /DevTools listening|ERROR:devtools/i.test(String(chunk))) console.error('Chrome DevTools:', String(chunk).includes('listening') ? 'listening' : 'startup error');
+  });
   ({ socket, send, browserErrors } = await connectPage('about:blank'));
   const widthResults = [];
   const amazonResults = [];
