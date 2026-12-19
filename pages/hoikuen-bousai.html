@@ -1207,18 +1207,41 @@
 
       var offers=document.querySelector('.stock-offers');
       var litres=document.getElementById('nursery-litres');
+      offers.querySelectorAll('[data-order-staff]').forEach(function(button){
+        button.addEventListener('click',function(){
+          var staff=document.getElementById('staffCount');
+          staff.value=button.dataset.orderStaff;
+          staff.dispatchEvent(new Event('input',{bubbles:true}));
+        });
+      });
+      document.querySelectorAll('[data-procurement] [data-stock]').forEach(function(input){
+        input.addEventListener('input',function(){refreshOffers(stockPlanValues());});
+      });
       function refreshOffers(plan){
         var caption=offers.querySelector('[data-offer-plan]');
-        if(caption) caption.textContent=plan.people+'人・'+plan.days+'日分の購入例（水'+plan.water+'L・食料'+plan.food+'食）';
+        var sum=offers.querySelector('[data-order-sum]'), total=0;
+        var ready=['staffCount','visitorCount','daysCount'].every(function(id){
+          var field=document.getElementById(id);
+          return field && field.validity.valid && Number.isSafeInteger(field.valueAsNumber);
+        });
+        offers.querySelectorAll('[data-order-staff]').forEach(function(button){
+          button.setAttribute('aria-pressed',String(ready && Number(button.dataset.orderStaff)===plan.staff));
+        });
+        if(caption) caption.textContent=ready ? '職員'+plan.staff+'人＋来客'+plan.visitors+'人・'+plan.days+'日分の目安（'+(currentPageSlug()==='emergency-food-office'?'':'水'+plan.water+'L・')+'食料'+plan.food+'食）' : '人数と日数をご確認ください';
         offers.querySelectorAll('[data-offer-total]').forEach(function(out){
           var row=out.closest('article'),link=row.querySelector('a');
           var amount=caption ? plan[row.dataset.offerKind] : litres.valueAsNumber;
-          var valid=caption ? Number.isSafeInteger(amount) : litres.validity.valid && Number.isFinite(amount);
-          var estimate=procurementEstimate(amount,0,row.dataset.size,link.dataset.productPrice,row.dataset.offerKind==='food');
-          link.hidden=amount===0 || (caption ? !valid || estimate.cost===null : !litres.validity.valid);
+          var valid=caption ? ready && Number.isSafeInteger(amount) : litres.validity.valid && Number.isFinite(amount);
+          var stock=sum && document.querySelector('[data-procurement="'+row.dataset.offerKind+'"] [data-stock]');
+          var estimate=procurementEstimate(amount,stock ? stock.value : 0,row.dataset.size,link.dataset.productPrice,row.dataset.offerKind==='food');
+          if(!valid || estimate.cost===null) total=NaN;
+          else total+=estimate.cost;
+          link.hidden=estimate.missing===0 || (caption ? !valid || estimate.cost===null : !litres.validity.valid);
           out.textContent=!valid || estimate.cost===null ? (litres && !litres.value && !litres.validity.badInput ? '' : '入力値を確認してください') :
-            !amount ? '追加購入なし' : '購入目安 '+estimate.packages+'点 ／ 約'+yen(estimate.cost);
+            estimate.missing===0 ? '追加購入なし' : '購入目安 '+estimate.packages+(row.dataset.packLabel || '点')+' ／ 約'+yen(estimate.cost)+
+            (caption && row.dataset.offerKind==='food' ? '（計'+estimate.packages*row.dataset.size+'食、余り'+(estimate.packages*row.dataset.size-estimate.missing)+'食）' : '');
         });
+        if(sum) sum.textContent=Number.isSafeInteger(total) ? '水と食料の概算合計 '+yen(total)+'（送料別）' : '人数・日数・在庫を確認してください';
       }
       if(litres) litres.addEventListener('input',function(){refreshOffers(stockPlanValues());});
       document.querySelectorAll('#nursery-children,#nursery-servings,#nursery-litres').forEach(function(input){
