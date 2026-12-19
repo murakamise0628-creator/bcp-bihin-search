@@ -3640,6 +3640,7 @@ ${quantityEstimateSection('office-stockpile-quantity')}
 ${purchaseExamples([...quantityCandidates.water,...quantityCandidates.food].map(c=>c.product),'office-stockpile-quantity')}
 <style>
   #quantity .estimate-action{display:flex;align-items:center;min-height:44px;font-size:16px}
+  html{scroll-behavior:auto}
   #procurement .procurement-choice{margin:0 0 20px}
   #procurement .procurement-choice label{display:block;font-size:16px;font-weight:700}
   #procurement select{display:block;width:100%;min-width:0;max-width:100%;min-height:48px;margin-top:8px;padding:10px;border:1px solid var(--rule-2);background:#fff;color:var(--ink);font:inherit;overflow:hidden;text-overflow:ellipsis}
