@@ -622,7 +622,7 @@ try {
         const row=document.querySelector('[data-procurement="'+kind+'"]');
         const select=row.querySelector('[data-procurement-select]');
         if(!select)continue;
-        const initial={value:select.value,visible:row.querySelectorAll('[data-procurement-candidate]:not([hidden])').length};
+        const initial={value:select.value,visible:row.querySelectorAll('[data-procurement-candidate]:not([hidden])').length,example:row.querySelector('[data-procurement-candidate]:not([hidden]) [data-candidate-summary]')?.textContent.startsWith('購入例 '),price:row.querySelector('[data-price]').value};
         for(const option of [...select.options].filter(o=>o.value)){
           select.value=option.value;select.dispatchEvent(new Event('change',{bubbles:true}));
           const panel=[...row.querySelectorAll('[data-procurement-candidate]')].find(p=>!p.hidden);
@@ -650,7 +650,7 @@ try {
     assert.equal(choices.records.length,quantityChoices.length);
     for(const record of choices.records){
       const expected=quantityChoices.find(c=>c.product.itemCode===record.id);
-      assert.deepEqual(record.initial,{value:'',visible:0});
+      assert.deepEqual(record.initial,{value:'',visible:1,example:true,price:''});
       assert.equal(record.pack,expected.quantity);assert.equal(record.price,expected.product.price);
       if(record.kind==='water'){
         const label='1Lあたり約'+Math.ceil(expected.product.price/expected.quantity).toLocaleString('ja-JP')+'円';

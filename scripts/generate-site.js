@@ -1786,6 +1786,17 @@ function clientScript(hasAmazonLinks = false) {
           row.querySelectorAll('[data-candidate-summary]').forEach(function(summary){
             summary.textContent=result.missing===0 ? '入力した在庫では、計算上の追加購入は不要です。' : result.cost===null ? '購入個数と概算額は入力値を確認してください。' : '購入目安 '+result.packages.toLocaleString('ja-JP')+'点 / 概算 '+yen(result.cost)+'（送料別）';
           });
+          // A preview never fills the buyer's inputs or enters the budget total.
+          var choice=row.querySelector('[data-procurement-select]');
+          if(choice && !choice.value && !choice.dataset.edited){
+            var panel=row.querySelector('[data-procurement-candidate]');
+            var first=choice.options[1];
+            if(panel && first && first.value===panel.dataset.procurementCandidate){
+              var sample=procurementEstimate(plan[kind],row.querySelector('[data-stock]').value,first.dataset.candidatePack,first.dataset.candidatePrice,kind!=='water');
+              panel.hidden=sample.cost===null || !sample.missing;
+              if(!panel.hidden) panel.querySelector('[data-candidate-summary]').textContent='購入例 '+sample.packages.toLocaleString('ja-JP')+'点 / 概算 '+yen(sample.cost)+'（送料別・合計には未算入）';
+            }
+          }
           if(result.cost===null) complete=false;
           else {total+=result.cost;counted++;}
         });
@@ -1796,7 +1807,7 @@ function clientScript(hasAmazonLinks = false) {
           var row=input.closest('[data-procurement]');
           if(input.matches('[data-pack],[data-price]')){
             var choice=row.querySelector('[data-procurement-select]');
-            if(choice) choice.value='';
+            if(choice){choice.value='';choice.dataset.edited='1';}
             row.querySelectorAll('[data-procurement-candidate]').forEach(function(panel){panel.hidden=true;});
           }
           updateProcurement(stockPlanValues());
@@ -1810,6 +1821,7 @@ function clientScript(hasAmazonLinks = false) {
         choice.addEventListener('change',function(){
           var row=choice.closest('[data-procurement]');
           var option=choice.selectedOptions[0];
+          choice.dataset.edited='1';
           var selected=option && option.dataset.candidatePack && option.dataset.candidatePrice;
           row.querySelector('[data-pack]').value=selected ? option.dataset.candidatePack : '';
           row.querySelector('[data-price]').value=selected ? option.dataset.candidatePrice : '';
