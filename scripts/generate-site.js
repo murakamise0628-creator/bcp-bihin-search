@@ -1415,7 +1415,7 @@ ${socialImage}
     }${options.waterProducts ? '\n    [data-water-products] .product{display:flow-root}[data-water-products] .product-img{float:right;width:100px;height:100px;margin:0 0 12px 16px}[data-water-products] h3{overflow-wrap:anywhere}[data-water-products] .product .button{min-height:48px;max-width:100%;white-space:normal}' : ''}
   </style>
 </head>
-<body><main><header class="site-head"><a class="brand" href="${siteUrl}/">事業所防災ナビ</a><nav class="nav"><a href="${siteUrl}/#disasters">災害別</a><a href="${siteUrl}/#categories">カテゴリ</a><a href="${siteUrl}/#quantity">人数別目安</a><a href="${siteUrl}/#popular">よく使う比較</a></nav></header>${affiliateDisclosure}${breadcrumb}${body}${sharing}${siteFooter()}${clientScript(hasAmazonLinks,body.includes('class="stock-offers"'),body.includes('data-procurement-entry'))}</main></body>
+<body><main><header class="site-head"><a class="brand" href="${siteUrl}/">事業所防災ナビ</a><nav class="nav"><a href="${siteUrl}/#disasters">災害別</a><a href="${siteUrl}/#categories">カテゴリ</a><a href="${siteUrl}/#quantity">人数別目安</a><a href="${siteUrl}/#popular">よく使う比較</a></nav></header>${affiliateDisclosure}${breadcrumb}${body}${sharing}${siteFooter()}${clientScript(hasAmazonLinks,body.includes('class="stock-offers"'),body.includes('data-procurement-entry'),body.includes('data-meal-summary'))}</main></body>
 </html>`;
 }
 
@@ -1497,7 +1497,7 @@ function sourceSection(slug = '') {
   </section>`;
 }
 
-function clientScript(hasAmazonLinks = false, hasStockOffers = false, hasOrderEstimate = false) {
+function clientScript(hasAmazonLinks = false, hasStockOffers = false, hasOrderEstimate = false, hasMealSummary = false) {
   return `<script>
     (function(){
       function trackEvent(name, params){
@@ -1751,13 +1751,13 @@ function clientScript(hasAmazonLinks = false, hasStockOffers = false, hasOrderEs
           button.setAttribute('aria-pressed',String(ready && Number(button.dataset.orderStaff)===plan.staff));
         });
         if(caption) caption.textContent=ready ? '職員'+plan.staff+'人＋来客'+plan.visitors+'人・'+plan.days+'日分の目安（'+(currentPageSlug()==='emergency-food-office'?'':'水'+plan.water+'L・')+'食料'+plan.food+'食）' : '人数と日数をご確認ください';
-        offers.querySelectorAll('[data-offer-total]').forEach(function(out){
+        ${hasMealSummary ? 'var mealOptions=[];\n        ' : ''}offers.querySelectorAll('[data-offer-total]').forEach(function(out){
           var row=out.closest('article'),link=row.querySelector('a');
           var amount=caption ? plan[row.dataset.offerKind] : litres.valueAsNumber;
           var valid=caption ? ready && Number.isSafeInteger(amount) : litres.validity.valid && Number.isFinite(amount);
           var stock=sum && document.querySelector('[data-procurement="'+row.dataset.offerKind+'"] [data-stock]');
           var estimate=procurementEstimate(amount,stock ? stock.value : 0,row.dataset.size,link.dataset.productPrice,row.dataset.offerKind==='food');
-          var choice=row.querySelector('.water-choice input');
+          ${hasMealSummary ? 'mealOptions.push({row:row,estimate:estimate});\n          ' : ''}var choice=row.querySelector('.water-choice input');
           var included=!choice || choice.checked;
           if(included && (!valid || estimate.cost===null)) total=NaN;
           else if(included) total+=estimate.cost;
@@ -1774,7 +1774,28 @@ function clientScript(hasAmazonLinks = false, hasStockOffers = false, hasOrderEs
             estimate.missing===0 ? '追加購入なし' : '購入目安 '+estimate.packages+(row.dataset.packLabel || '点')+' ／ 約'+yen(estimate.cost)+
             (caption && row.dataset.offerKind==='food' ? '（計'+estimate.packages*row.dataset.size+'食、余り'+(estimate.packages*row.dataset.size-estimate.missing)+'食）' : '');
         });
-        if(sum) sum.textContent=Number.isSafeInteger(total) ? '水と食料の概算合計 '+yen(total)+'（送料別）' : '人数・日数・在庫を確認してください';
+        ${hasMealSummary ? `var note=offers.querySelector('[data-meal-summary]');
+        // Input blur also triggers change. Keep the pressed link alive until click.
+        var mealKey=ready ? String(plan.food) : 'invalid';
+        if(note.dataset.mealKey===mealKey) return;
+        note.dataset.mealKey=mealKey;
+        note.replaceChildren();
+        note.hidden=!ready || !plan.food || mealOptions.length<2 || mealOptions.some(function(o){return !o.estimate.cost;});
+        if(!note.hidden){
+          var minimum=Math.min.apply(null,mealOptions.map(function(o){return o.estimate.cost;}));
+          var lowest=mealOptions.filter(function(o){return o.estimate.cost===minimum;});
+          var heading=document.createElement('strong');
+          heading.textContent=(lowest.length===mealOptions.length ? '全候補が同額' : '下の'+mealOptions.length+'候補で総額が最も低い例')+'：'+yen(minimum)+'（送料別）';
+          note.appendChild(heading);
+          lowest.forEach(function(option){
+            var row=option.row, packs=option.estimate.packages;
+            var target=document.createElement('a');
+            target.href='#'+row.id;
+            target.textContent=row.dataset.size+'食入り × '+packs+'セット（余り'+(packs*row.dataset.size-plan.food)+'食）'+(lowest.length>1?' 候補'+(mealOptions.indexOf(option)+1):'')+'を見る';
+            note.appendChild(target);
+          });
+        }
+        ` : ''}if(sum) sum.textContent=Number.isSafeInteger(total) ? '水と食料の概算合計 '+yen(total)+'（送料別）' : '人数・日数・在庫を確認してください';
       }
       if(litres) litres.addEventListener('input',function(){refreshOffers(stockPlanValues());});
       document.querySelectorAll('#nursery-children,#nursery-servings,#nursery-litres').forEach(function(input){
@@ -2695,7 +2716,7 @@ function purchaseExamples(products, slug) {
     const check = drink ? '保存期限と送料' : nursery ? '対象年齢と原材料' : '献立と調理方法';
     const singleCase = drink && /(?:^|[^\d.])1\s*ケース(?!\s*(?:あたり|当たり|[×x]))/.test(p.titleRaw.normalize('NFKC'));
     const pack = !drink ? 'セット' : singleCase ? 'ケース' : '点';
-    return `<article data-offer-kind="${p.productType}" data-size="${quantity}"${nursery ? '' : ` data-pack-label="${pack}"`}>
+    return `<article data-offer-kind="${p.productType}" data-size="${quantity}"${nursery ? '' : ` data-pack-label="${pack}"`}${foodOnly ? ` id="meal-pack-${i+1}"` : ''}>
       <img src="${esc(p.image)}" width="88" height="88" alt="">
       <div><h3>${esc(name.replace('アルファ米・ご飯','アルファ米'))}${drink ? '' : nursery ? ' ／ 非常食' : ' '+quantity+'食セット'}</h3>
       ${compareWater && drink ? `<p>保存期間：${esc(storageYears(p))}</p><label class="water-choice"><input type="radio" name="budget-water" value="${i}" aria-label="${esc(name)}を予算に反映"${i===0?' checked':''}>予算に反映</label>` : ''}
@@ -2731,7 +2752,14 @@ function purchaseExamples(products, slug) {
       <a href="#quantity">日数・来客数を変更</a>
     </div>
     <p><strong data-offer-plan></strong></p>
-    ${combined ? '<strong data-order-sum aria-live="polite"></strong>' : foodOnly ? '<p>1食あたりの価格に加え、セット単位で買ったときの総額を比べてください。</p>' : '<p>保存水は各商品だけで必要量を揃えた場合の金額です。</p>'}
+    ${combined ? '<strong data-order-sum aria-live="polite"></strong>' : foodOnly ? `<style>
+      [data-meal-summary]{border-left:4px solid #005c59;background:#edf7f5;padding:12px 16px;margin:12px 0}
+      [data-meal-summary] a{display:flex;align-items:center;min-height:44px;line-height:1.55;text-decoration:underline;text-underline-offset:3px;color:#005c59}
+      [id^="meal-pack-"]{scroll-margin-top:96px}
+      [id^="meal-pack-"]:target{background:#edf7f5}
+    </style>
+    <div data-meal-summary aria-live="polite" hidden></div>
+    <p>同じ商品だけで必要食数を揃えた場合の金額です。献立や調理に必要な水、送料もご確認ください。</p>` : '<p>保存水は各商品だけで必要量を揃えた場合の金額です。</p>'}
     ${deduct ? '<a href="#procurement">使える在庫を入力する</a><p>下の個別見積もりとは別の購入例です。水と食料の在庫だけを反映します。</p>' : ''}`}
     ${compareWater ? '<p>個別に配るなら小容量、共用なら大容量が候補です。合計には選択した保存水だけを含みます。</p>' : ''}
     ${rows.map((row,i)=>nursery && items[i].unit==='L' ? '<label>園で決めた飲用・調理用の不足量 <input id="nursery-litres" class="calc-input" type="number" min="0" max="100000" step="0.1" placeholder="例：60"> L</label>'+row : row).join('')}

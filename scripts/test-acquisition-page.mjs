@@ -317,6 +317,12 @@ for (const slug of ['office-bichiku','office-stockpile-quantity','water-food-sto
   for (const n of [10,30,50,100]) assert.ok(page.includes('data-order-staff="'+n+'"'));
   assert.equal(page.includes('<strong data-order-sum'),slug.startsWith('office-'));
   if(slug==='emergency-food-office') assert.doesNotMatch(page,/<article data-offer-kind="water"/);
+  assert.equal(page.includes('data-meal-summary'),slug==='emergency-food-office');
+  if(slug==='emergency-food-office'){
+    const cards=page.match(/<article data-offer-kind="food"/g)||[];
+    assert.match(page,/<div data-meal-summary aria-live="polite" hidden>/);
+    cards.forEach((_,i)=>assert.ok(page.includes('id="meal-pack-'+(i+1)+'"')));
+  }
 }
 for (const html of [nursery,waterFoodEntry]) {
   const preview = html.match(/<section class="stock-offers"[\s\S]*?<\/section>/)?.[0];

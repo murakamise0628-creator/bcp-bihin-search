@@ -535,6 +535,20 @@ try {
     assert.equal(result.images, 6, `${width}px emergency food detailed cards need six images`);
     assert.equal(result.productSchemaCount, 12);
     assert.equal(result.hasSponsoredCta, true);
+    const mealCheck = await evaluate(send, `(() => {
+      const rows = [...document.querySelectorAll('.stock-offers article[data-offer-kind="food"]')];
+      const note = document.querySelector('[data-meal-summary]');
+      if (rows.length < 2) return !note || note.hidden;
+      if (!note || note.hidden) return false;
+      const costs = rows.map(row => Math.ceil(270 / Number(row.dataset.size)) * Number(row.querySelector('a').dataset.productPrice));
+      const minimum = Math.min(...costs);
+      const winners = rows.filter((row,i) => costs[i] === minimum);
+      const links = [...note.querySelectorAll('a')];
+      document.getElementById('staffCount').dispatchEvent(new Event('change',{bubbles:true}));
+      return note.textContent.includes(minimum.toLocaleString('ja-JP')+'円') &&
+        links.length === winners.length && links.every((link,i) => link.isConnected && link.hash === '#'+winners[i].id);
+    })()`);
+    assert.ok(mealCheck, `${width}px meal budget or link changed on input confirmation`);
     emergencyFoodResults.push(result);
   }
 
