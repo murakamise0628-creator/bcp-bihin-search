@@ -114,7 +114,10 @@ test('verified expansion config keeps each model and bundle distinct', () => {
   assert.deepEqual(Object.fromEntries(liveConfig.products.map(item => [item.itemCode, [item.asin, item.pages]])), expected);
   for (const item of liveConfig.products) {
     assert.equal(item.amazonSource, `https://www.amazon.co.jp/dp/${item.asin}`);
-    assert.match(item.manufacturerSource, /^https:\/\/(?:www\.jackery\.jp|bos-bos\.com)\//);
+    if (item.asin === 'B0D3HJM175') {
+      assert.equal(item.manufacturerSource, 'https://item.rakuten.co.jp/jackery-japan/n-p-10001000-bkor-jk2/');
+      assert.match(item.title, /1000 New V2 1024Wh 1500W 本体/);
+    } else assert.match(item.manufacturerSource, /^https:\/\/(?:www\.jackery\.jp|bos-bos\.com)\//);
     assert.ok(Date.parse(item.expiresAt) - Date.parse(item.verifiedAt) <= 31 * 86400000);
   }
 });
