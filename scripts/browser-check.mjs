@@ -549,6 +549,22 @@ try {
         links.length === winners.length && links.every((link,i) => link.isConnected && link.hash === '#'+winners[i].id);
     })()`);
     assert.ok(mealCheck, `${width}px meal budget or link changed on input confirmation`);
+    const inventoryCheck = await evaluate(send, `(() => {
+      const input = document.getElementById('availableMeals');
+      const rows = [...document.querySelectorAll('.stock-offers article[data-offer-kind="food"]')];
+      if (!rows.length) return !input;
+      const summary = document.querySelector('[data-meal-summary]');
+      const set = value => {input.value = value;input.dispatchEvent(new Event('input',{bubbles:true}));};
+      set('90');
+      const costs = rows.map(row => Math.ceil(180 / Number(row.dataset.size))*Number(row.querySelector('a').dataset.productPrice));
+      const valid = document.getElementById('mealGap').textContent.includes('180食') &&
+        (rows.length===1 || summary.textContent.includes(Math.min(...costs).toLocaleString('ja-JP')+'円'));
+      set('270');
+      const enough = summary.hidden && rows.every(row => row.querySelector('a').hidden);
+      set('0');
+      return valid && enough && rows.every(row => !row.querySelector('a').hidden);
+    })()`);
+    assert.ok(inventoryCheck, 'meal stock deduction or restored purchase link failed');
     emergencyFoodResults.push(result);
   }
 
