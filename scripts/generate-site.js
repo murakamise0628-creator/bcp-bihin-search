@@ -1727,7 +1727,32 @@ function clientScript(hasAmazonLinks = false, hasStockOffers = false, hasOrderEs
       ${hasStockOffers ? `
       var offers=document.querySelector('.stock-offers');
       var litres=document.getElementById('nursery-litres');
-      offers.querySelectorAll('[data-order-staff]').forEach(function(button){
+      ${hasOrderEstimate ? `// Share only the immediate same-tab comparison; keep stock out of URLs.
+      document.addEventListener('click',function(event){
+        var link=event.target.closest('a[data-stock-plan]');
+        if(!link || link.pathname!=='/pages/emergency-food-office.html' || event.defaultPrevented ||
+          event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        var field=document.querySelector('[data-procurement="food"] [data-stock]');
+        try{
+          sessionStorage.removeItem('meal-transfer');
+          if(field && field.validity.valid && field.valueAsNumber>0 && Number.isSafeInteger(field.valueAsNumber)){
+            sessionStorage.setItem('meal-transfer',JSON.stringify({stock:field.valueAsNumber,target:link.pathname+link.search,time:Date.now()}));
+          }
+        }catch(e){}
+      });
+      ` : ''}${hasMealSummary ? `var availableMeals=document.getElementById('availableMeals');
+      var gapLabel=document.getElementById('mealGap');
+      try{
+        var transfer=JSON.parse(sessionStorage.getItem('meal-transfer'));
+        sessionStorage.removeItem('meal-transfer');
+        if(transfer && transfer.target===location.pathname+location.search &&
+           Date.now()-transfer.time>=0 && Date.now()-transfer.time<30000 &&
+           Number.isSafeInteger(transfer.stock) && transfer.stock>0 && transfer.stock<=100000000){
+          availableMeals.value=String(transfer.stock);
+        }
+      }catch(e){}
+      availableMeals.addEventListener('input',function(){refreshOffers(stockPlanValues());});
+      ` : ''}offers.querySelectorAll('[data-order-staff]').forEach(function(button){
         button.addEventListener('click',function(){
           var staff=document.getElementById('staffCount');
           staff.value=button.dataset.orderStaff;
@@ -1755,7 +1780,7 @@ function clientScript(hasAmazonLinks = false, hasStockOffers = false, hasOrderEs
           var row=out.closest('article'),link=row.querySelector('a');
           var amount=caption ? plan[row.dataset.offerKind] : litres.valueAsNumber;
           var valid=caption ? ready && Number.isSafeInteger(amount) : litres.validity.valid && Number.isFinite(amount);
-          var stock=sum && document.querySelector('[data-procurement="'+row.dataset.offerKind+'"] [data-stock]');
+          var stock=${hasMealSummary ? "availableMeals" : `sum && document.querySelector('[data-procurement="'+row.dataset.offerKind+'"] [data-stock]')`};
           var estimate=procurementEstimate(amount,stock ? stock.value : 0,row.dataset.size,link.dataset.productPrice,row.dataset.offerKind==='food');
           ${hasMealSummary ? 'mealOptions.push({row:row,estimate:estimate});\n          ' : ''}var choice=row.querySelector('.water-choice input');
           var included=!choice || choice.checked;
@@ -1776,7 +1801,10 @@ function clientScript(hasAmazonLinks = false, hasStockOffers = false, hasOrderEs
         });
         ${hasMealSummary ? `var note=offers.querySelector('[data-meal-summary]');
         // Input blur also triggers change. Keep the pressed link alive until click.
-        var mealKey=ready ? String(plan.food) : 'invalid';
+        var gap=mealOptions[0].estimate.missing;
+        gapLabel.textContent=!ready || gap===null ? '人数・日数と在庫の食数をご確認ください。' :
+          gap===0 ? '買い足しの目安：0食' : '買い足しの目安：'+gap+'食';
+        var mealKey=ready ? String(gap) : 'invalid';
         if(note.dataset.mealKey===mealKey) return;
         note.dataset.mealKey=mealKey;
         note.replaceChildren();
@@ -1791,7 +1819,7 @@ function clientScript(hasAmazonLinks = false, hasStockOffers = false, hasOrderEs
             var row=option.row, packs=option.estimate.packages;
             var target=document.createElement('a');
             target.href='#'+row.id;
-            target.textContent=row.dataset.size+'食入り × '+packs+'セット（余り'+(packs*row.dataset.size-plan.food)+'食）'+(lowest.length>1?' 候補'+(mealOptions.indexOf(option)+1):'')+'を見る';
+            target.textContent=row.dataset.size+'食入り × '+packs+'セット（余り'+(packs*row.dataset.size-gap)+'食）'+(lowest.length>1?' 候補'+(mealOptions.indexOf(option)+1):'')+'を見る';
             note.appendChild(target);
           });
         }
@@ -2758,8 +2786,11 @@ function purchaseExamples(products, slug) {
       [id^="meal-pack-"]{scroll-margin-top:96px}
       [id^="meal-pack-"]:target{background:#edf7f5}
     </style>
+    <label for="availableMeals">期限内で使える非常食の在庫（食）</label>
+    <input type="number" class="calc-input" min="0" max="100000000" step="1" value="0" id="availableMeals" autocomplete="off">
+    <strong id="mealGap" aria-live="polite"></strong>
     <div data-meal-summary aria-live="polite" hidden></div>
-    <p>同じ商品だけで必要食数を揃えた場合の金額です。献立や調理に必要な水、送料もご確認ください。</p>` : '<p>保存水は各商品だけで必要量を揃えた場合の金額です。</p>'}
+    <p>同じ商品だけで不足分を揃えた場合の金額です。献立や調理に必要な水、送料もご確認ください。</p>` : '<p>保存水は各商品だけで必要量を揃えた場合の金額です。</p>'}
     ${deduct ? '<a href="#procurement">使える在庫を入力する</a><p>下の個別見積もりとは別の購入例です。水と食料の在庫だけを反映します。</p>' : ''}`}
     ${compareWater ? '<p>個別に配るなら小容量、共用なら大容量が候補です。合計には選択した保存水だけを含みます。</p>' : ''}
     ${rows.map((row,i)=>nursery && items[i].unit==='L' ? '<label>園で決めた飲用・調理用の不足量 <input id="nursery-litres" class="calc-input" type="number" min="0" max="100000" step="0.1" placeholder="例：60"> L</label>'+row : row).join('')}
